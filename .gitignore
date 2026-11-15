@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+*.tsbuildinfo
+.asset-cache/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Local preview captures and logs
+/preview*.jpg
+/preview*.png
+*.log
