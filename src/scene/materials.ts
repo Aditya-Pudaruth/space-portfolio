@@ -15,7 +15,8 @@ const fallbackColors: Record<CelestialBodyId, string> = {
 export class PlanetTextures {
   readonly highDetail: boolean
   private textures = new Map<string, THREE.Texture>()
-  private images = new Set<HTMLImageElement>()
+  private images = new Map<HTMLImageElement, () => void>()
+  private pending: Promise<void>[] = []
   private disposed = false
   private anisotropy: number
 
@@ -29,7 +30,7 @@ export class PlanetTextures {
   private load(file: string, color = true, fallback = '#000000') {
     const existing = this.textures.get(file)
     if (existing) return existing
-    // A one-pixel placeholder keeps navigation immediate, including a failed load.
+    // Keep a fallback for failed loads; the scene stays hidden until maps settle.
     const placeholder = document.createElement('canvas')
     placeholder.width = placeholder.height = 1
     const context = placeholder.getContext('2d')!
@@ -43,18 +44,28 @@ export class PlanetTextures {
     this.textures.set(file, texture)
     const image = new Image()
     image.decoding = 'async'
-    this.images.add(image)
-    image.onload = () => {
-      this.images.delete(image)
-      if (this.disposed) return
-      // WebGL storage allocated for the placeholder must be recreated at full size.
-      texture.dispose()
-      texture.image = image; texture.needsUpdate = true
-    }
-    image.onerror = () => {
-      this.images.delete(image)
-      if (!this.disposed) console.warn('Planet texture unavailable: ' + file)
-    }
+    this.pending.push(new Promise<void>(resolve => {
+      const complete = () => {
+        image.onload = null; image.onerror = null
+        this.images.delete(image)
+        resolve()
+      }
+      this.images.set(image, complete)
+      image.onload = async () => {
+        // Finish decoding before revealing the scene, including cached images.
+        await image.decode().catch(() => {})
+        if (!this.disposed) {
+          // Recreate WebGL storage at the full image size.
+          texture.dispose()
+          texture.image = image; texture.needsUpdate = true
+        }
+        complete()
+      }
+      image.onerror = () => {
+        if (!this.disposed) console.warn('Planet texture unavailable: ' + file)
+        complete()
+      }
+    }))
     image.src = new URL('./textures/solar-system/' + file, document.baseURI).href
     return texture
   }
@@ -68,6 +79,7 @@ export class PlanetTextures {
   night() { return this.load('2k_earth_nightmap.jpg') }
   roughness() { return this.load('2k_earth_roughness.jpg', false, '#dddddd') }
   marsRelief() { return this.load('2k_mars_relief.jpg', false, '#808080') }
+  moon() { return this.load('2k_moon.jpg', true, '#a9a69f') }
   rings() {
     const texture = this.load('2k_saturn_ring_alpha.png', true, 'rgba(0,0,0,0)')
     texture.wrapS = THREE.ClampToEdgeWrapping
@@ -76,9 +88,11 @@ export class PlanetTextures {
 
   owns(texture: THREE.Texture) { return [...this.textures.values()].includes(texture) }
 
+  async whenReady() { await Promise.all(this.pending) }
+
   dispose() {
     this.disposed = true
-    this.images.forEach(image => { image.onload = null; image.onerror = null })
+    this.images.forEach(complete => complete())
     this.images.clear()
     this.textures.forEach(texture => texture.dispose())
     this.textures.clear()
@@ -132,33 +146,6 @@ export function atmosphereMaterial(tint: string) {
   })
 }
 
-/** Analytic planet shadow adds depth to the rings without costly shadow maps. */
-export function ringMaterial(map: THREE.Texture, radius: number) {
-  const material = new THREE.MeshStandardMaterial({
-    map, color: new THREE.Color(1.6, 1.5, 1.35), transparent: true, side: THREE.DoubleSide, roughness: 1, opacity: 0.96, depthWrite: false,
-  })
-  material.onBeforeCompile = shader => {
-    shader.uniforms.planetRadius = { value: radius }
-    shader.uniforms.sunPosition = { value: new THREE.Vector3(...sun.position) }
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      uniform vec3 sunPosition; varying vec3 vRingPoint; varying vec3 vRingSun;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
-      vRingPoint = position;
-      vRingSun = normalize(sunPosition - modelMatrix[3].xyz) * mat3(modelMatrix);`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float planetRadius; varying vec3 vRingPoint; varying vec3 vRingSun;`)
-      .replace('#include <opaque_fragment>', `
-      vec3 ray = normalize(vRingSun);
-      float approach = dot(-vRingPoint, ray);
-      float separation = length(vRingPoint + ray * max(0.0, approach));
-      float shadow = (1.0 - smoothstep(planetRadius * 0.92, planetRadius * 1.05, separation)) * step(0.0, approach);
-      outgoingLight *= 1.0 - shadow * 0.78;
-      #include <opaque_fragment>`)
-  }
-  material.customProgramCacheKey = () => 'saturn-planet-shadow-v1'
-  return material
-}
-
 export function glowTexture() {
   const source = document.createElement('canvas')
   source.width = source.height = 256
@@ -196,7 +183,7 @@ export const sunFragment = `
     vec3 color = photosphere * vec3(2.15, 1.7, 1.3) * (0.93 + convection * 0.1);
     float facing = max(0.0, dot(normalize(vNormalView), normalize(vViewDirection)));
     color *= 0.58 + 0.42 * pow(facing, 0.35);
-    color *= 1.0 + flare * 0.3;
+    color = mix(color, vec3(3.8, 2.4, 1.1), flare * 0.78);
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

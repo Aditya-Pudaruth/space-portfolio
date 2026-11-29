@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { celestialBodies, destinationFromHash, destinations } from './content'
 import type { CelestialBodyId, DestinationId } from './content'
 import { SolarScene } from './scene/SolarScene'
+import { SOLAR_LIGHT_BURST_DURATION } from './scene/SolarFlare'
 import type { LabelPosition, OverviewLayout } from './scene/SolarScene'
 import SectionPage from './components/SectionPage'
+import PlanetFocus from './components/PlanetFocus'
 import { Arrow, OrbitIcon, PauseIcon } from './components/Icons'
 
 function canonicalizeLegacyRoute() {
@@ -15,9 +17,10 @@ export default function App() {
   const host = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLElement>(null)
   const heroRef = useRef<HTMLDivElement>(null)
-  const bottomPanelRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLElement>(null)
   const lastOverviewLayout = useRef<OverviewLayout | null>(null)
   const scene = useRef<SolarScene | null>(null)
+  const focusViewport = useRef<HTMLDivElement | null>(null)
   const navigateRef = useRef<(id: DestinationId) => void>(() => {})
   const [page, setPage] = useState<DestinationId | null>(initialRoute.current)
   const [target, setTarget] = useState<DestinationId | null>(null)
@@ -42,6 +45,16 @@ export default function App() {
   const solarFlareCount = useRef(0)
   const solarFlareTimeout = useRef<number | null>(null)
 
+  const bindFocusViewport = useCallback((element: HTMLDivElement | null) => {
+    focusViewport.current = element
+    scene.current?.setFocusViewport(element)
+  }, [])
+  const beginPlanetRotation = useCallback((time: number) => scene.current?.beginPlanetRotation(time), [])
+  const movePlanetRotation = useCallback((radians: number, time: number) => scene.current?.movePlanetRotation(radians, time), [])
+  const endPlanetRotation = useCallback((time: number, cancelled: boolean) => scene.current?.endPlanetRotation(time, cancelled), [])
+  const nudgePlanetRotation = useCallback((radians: number) => scene.current?.nudgePlanetRotation(radians), [])
+  const togglePause = useCallback(() => setPaused(value => !value), [])
+
   const dismissSolarFlareNotice = useCallback(() => {
     if (solarFlareTimeout.current !== null) window.clearTimeout(solarFlareTimeout.current)
     solarFlareTimeout.current = null
@@ -55,7 +68,7 @@ export default function App() {
     solarFlareTimeout.current = window.setTimeout(() => {
       solarFlareTimeout.current = null
       setSolarFlareNotice(null)
-    }, 2800)
+    }, (SOLAR_LIGHT_BURST_DURATION + 0.5) * 1000)
   }, [])
 
   useEffect(() => {
@@ -92,12 +105,13 @@ export default function App() {
   useEffect(() => {
     if (!host.current) return
     let instance: SolarScene | null = null
+    setReady(false)
     try {
-      instance = new SolarScene(host.current, { onLabels: setLabels, onProgress: setProgress, onArrive: arrive, onReturn: completeReturn, onSelect: id => navigateRef.current(id), onSolarFlare, onUnavailable: () => setUnavailable(true) })
+      instance = new SolarScene(host.current, { onReady: () => setReady(true), onLabels: setLabels, onProgress: setProgress, onArrive: arrive, onReturn: completeReturn, onSelect: id => navigateRef.current(id), onSolarFlare, onUnavailable: () => { setUnavailable(true); setReady(true) } })
       scene.current = instance
+      instance.setFocusViewport(focusViewport.current)
       instance.setPreferences(motionDisabled, paused)
       if (initialRoute.current) instance.focusDestination(initialRoute.current)
-      setReady(true)
     } catch (error) { console.warn('3D view unavailable; standard navigation is active.', error); setUnavailable(true); setReady(true) }
     return () => { cancelOverviewFocus(); instance?.dispose(); scene.current = null }
   }, [arrive, completeReturn, cancelOverviewFocus, onSolarFlare])
@@ -107,25 +121,27 @@ export default function App() {
   }, [motionDisabled, paused, ready])
 
   useEffect(() => {
-    if (!ready || page || target || returning || !host.current || !heroRef.current || !bottomPanelRef.current) return
+    if (!ready || page || target || returning || !host.current || !heroRef.current || !footerRef.current) return
     let frame: number | null = null
     let active = true
     const measure = () => {
       frame = null
-      if (!host.current || !heroRef.current || !bottomPanelRef.current) return
+      if (!host.current || !heroRef.current || !footerRef.current) return
       const sceneBounds = host.current.getBoundingClientRect()
       const heroBounds = heroRef.current.getBoundingClientRect()
-      const panelBounds = bottomPanelRef.current.getBoundingClientRect()
-      if (!sceneBounds.width || !sceneBounds.height || !heroBounds.height || !panelBounds.height) return
+      const footerBounds = footerRef.current.getBoundingClientRect()
+      if (!sceneBounds.width || !sceneBounds.height || !heroBounds.height || !footerBounds.height) return
       const margin = Math.max(8, sceneBounds.width * 0.015)
       const labelHeights = Array.from(document.querySelectorAll<HTMLElement>('.planet-label'), label => label.getBoundingClientRect().height + 8)
+      const labelWidths = Array.from(document.querySelectorAll<HTMLElement>('.planet-label'), label => label.getBoundingClientRect().width + 8)
       const layout: OverviewLayout = {
         top: heroBounds.bottom - sceneBounds.top + 16,
         heroRight: heroBounds.right - sceneBounds.left + 16,
         headerBottom: (headerRef.current?.getBoundingClientRect().bottom ?? 0) - sceneBounds.top + 16,
-        bottom: panelBounds.top - sceneBounds.top - 20,
+        bottom: footerBounds.top - sceneBounds.top - 20,
         left: margin,
         right: sceneBounds.width - margin,
+        labelWidth: Math.max(sceneBounds.width <= 700 ? 92 : 120, ...labelWidths),
         labelHeight: Math.max(sceneBounds.width <= 700 ? 50 : 64, ...labelHeights),
       }
       const previous = lastOverviewLayout.current
@@ -142,7 +158,7 @@ export default function App() {
       frame = requestAnimationFrame(measure)
     }
     const observer = new ResizeObserver(scheduleMeasure)
-    for (const element of [host.current, headerRef.current, heroRef.current, bottomPanelRef.current]) {
+    for (const element of [host.current, headerRef.current, heroRef.current, footerRef.current]) {
       if (element) observer.observe(element)
     }
     window.addEventListener('resize', scheduleMeasure)
@@ -223,37 +239,44 @@ export default function App() {
     returningRef.current = false
     setReturning(false)
     setMenuOpen(false); setHovered(null)
-    if (unavailable || !scene.current) { arrive(id); return }
+    if (!ready || unavailable || !scene.current) { scene.current?.focusDestination(id); arrive(id); return }
     setPage(null); setTarget(id); setProgress(0)
     scene.current.travelTo(id)
   }
   const skipFlight = () => { if (target) { scene.current?.focusDestination(target); arrive(target) } }
   useEffect(() => { navigateRef.current = navigate })
 
-  return <div className={`app ${page ? 'is-page' : ''} ${target ? 'is-travelling' : ''} ${returning ? 'is-returning' : ''} ${unavailable ? 'no-webgl' : ''} ${motionDisabled ? 'reduced-motion' : ''}`} style={overviewStageHeight === null ? undefined : { '--scene-min-height': `${overviewStageHeight}px` } as React.CSSProperties}>
+  return <div className={`app ${ready && !unavailable ? 'is-scene-ready' : ''} ${!ready && !unavailable ? 'is-loading' : ''} ${page ? 'is-page' : ''} ${target ? 'is-travelling' : ''} ${returning ? 'is-returning' : ''} ${unavailable ? 'no-webgl' : ''} ${motionDisabled ? 'reduced-motion' : ''}`} style={overviewStageHeight === null ? undefined : { '--scene-min-height': `${overviewStageHeight}px` } as React.CSSProperties}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
     <div ref={host} className="scene-layer" />
     <div className="space-vignette" aria-hidden="true" />
     <header ref={headerRef} className="site-header">
       <a className="brand" href="#" onClick={event => { event.preventDefault(); returnToSystem() }} aria-label="Aditya Pudaruth — return to solar system"><OrbitIcon /><span>ADITYA<br /><strong>PUDARUTH</strong></span></a>
       <div className="header-center"><span className="status-dot" /> A PERSONAL UNIVERSE</div>
-      <div className="header-actions"><div className="menu-wrap" ref={menuRef}><button ref={menuButtonRef} className={`menu-toggle ${menuOpen ? 'active' : ''}`} aria-expanded={menuOpen} aria-controls="quick-navigation" onClick={() => setMenuOpen(!menuOpen)}>Quick navigation <span className="menu-glyph" aria-hidden="true">{menuOpen ? '−' : '+'}</span></button>
-        {menuOpen && <nav id="quick-navigation" className="quick-menu" aria-label="Quick navigation"><button onClick={returnToSystem}><span className="menu-number">↖</span>The solar system</button>{destinations.map(item => <a key={item.id} href={`#/${item.id}`} onClick={event => { event.preventDefault(); navigate(item.id) }}><span className="menu-number">{item.number}</span>{item.label}<small>{item.planet}</small></a>)}</nav>}
+      <div className="header-actions"><div className="menu-wrap" ref={menuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false) }}><button ref={menuButtonRef} className={`menu-toggle ${menuOpen ? 'active' : ''}`} aria-expanded={menuOpen} aria-controls="quick-navigation" onClick={() => setMenuOpen(!menuOpen)}>Quick navigation <span className="menu-glyph" aria-hidden="true">{menuOpen ? '−' : '+'}</span></button>
+        <nav id="quick-navigation" className="quick-menu" aria-label="Quick navigation" hidden={!menuOpen}>
+          <div className="quick-menu-heading"><span className="eyebrow">EXPLORE THE PORTFOLIO</span><strong>Choose a destination.</strong></div>
+          <a className="quick-menu-home" href="#" aria-current={!page && !target && !returning ? 'page' : undefined} onClick={event => { event.preventDefault(); returnToSystem() }}><span className="menu-number" aria-hidden="true">↖</span><span className="menu-destination"><strong>Solar system</strong><small>The overview</small></span><Arrow /></a>
+          <ul>{destinations.map(item => <li key={item.id}><a href={`#/${item.id}`} style={{ '--planet-color': item.color } as React.CSSProperties} aria-current={page === item.id ? 'page' : undefined} onClick={event => { event.preventDefault(); navigate(item.id) }}><span className="menu-number" aria-hidden="true">{item.number}</span><span className="menu-destination"><strong>{item.label}</strong><small>{item.planet}</small></span><Arrow diagonal /></a></li>)}</ul>
+        </nav>
       </div><a className="contact-button" href="#/contact" onClick={event => { event.preventDefault(); navigate('contact') }}>Let’s talk <Arrow diagonal /></a></div>
     </header>
 
     {!page && <main id="main-content" tabIndex={-1} className={`universe ${target ? 'departing' : ''}`} inert={returning} aria-hidden={returning}>
-      <div ref={heroRef} className="hero-copy"><div className="eyebrow"><span className="tiny-cross" aria-hidden="true">+</span> SOFTWARE DEVELOPER & EXPLORER</div><h1 id="explore-heading" tabIndex={-1}>A personal<br /><em>universe.</em></h1></div>
+      <div ref={heroRef} className="hero-copy"><div className="eyebrow"><span className="tiny-cross" aria-hidden="true">+</span> FULL STACK DEVELOPER</div><h1 id="explore-heading" tabIndex={-1}>A personal<br /><em>universe.</em></h1></div>
       <div className={`system-caption ${solarFlareNotice !== null ? 'is-muted' : ''}`} aria-hidden="true"><span>THE SOLAR SYSTEM</span><span>01 — INTERACTIVE EXPLORATION</span><i /></div>
-      {!unavailable && <div className="planet-labels" aria-label="Explore the solar system">{labels.map(label => {
+      {ready && !unavailable && <div className="planet-labels" aria-label="Explore the solar system">
+        <svg className="planet-label-leaders" aria-hidden="true">{labels.filter(label => label.visible && label.anchorX !== undefined).map(label =>
+          <path key={label.id} d={`M ${label.anchorX} ${label.anchorY} L ${label.x} ${label.y - 4}`} />)}</svg>
+        {labels.map(label => {
         const item = celestialBodies.find(body => body.id === label.id)
         if (!item) return null
         const isSun = item.id === 'sun'
-        return <button key={label.id} className={`planet-label ${isSun ? 'sun-label' : ''} ${hovered === item.id ? 'is-hovered' : ''}`} style={{ left: label.x, top: label.y, '--planet-color': item.color, visibility: label.visible ? 'visible' : 'hidden' } as React.CSSProperties} onClick={() => { if (item.id === 'sun') scene.current?.triggerSolarFlare(); else navigate(item.id) }} onMouseEnter={() => setHovered(item.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(item.id)} onBlur={() => setHovered(null)} disabled={!!target || returning} aria-label={isSun ? 'Trigger a solar flare' : `Travel to ${item.planet} — ${item.label}`}><span className="label-stem" /><span className="planet-section">{isSun ? 'Sun' : item.label}<span aria-hidden="true">{isSun ? '✦' : '↗'}</span></span><span className="planet-name">{isSun ? 'TAP TO IGNITE' : item.planet.toUpperCase()}</span></button>
+        return <button key={label.id} className={`planet-label ${isSun ? 'sun-label' : ''} ${hovered === item.id ? 'is-hovered' : ''}`} style={{ left: label.x, top: label.y, '--planet-color': item.color, visibility: label.visible ? 'visible' : 'hidden' } as React.CSSProperties} onClick={() => { if (item.id === 'sun') scene.current?.triggerSolarFlare(); else navigate(item.id) }} onMouseEnter={() => setHovered(item.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(item.id)} onBlur={() => setHovered(null)} disabled={!!target || returning} aria-label={isSun ? 'Trigger a burst of sunlight' : `Travel to ${item.planet} — ${item.label}`}><span className="planet-section">{isSun ? 'Sun' : item.label}<span aria-hidden="true">{isSun ? '✦' : '↗'}</span></span><span className="planet-name">{isSun ? 'TAP TO SHINE' : item.planet.toUpperCase()}</span></button>
       })}</div>}
-      <div className={`flight-hint ${solarFlareNotice !== null ? 'is-muted' : ''}`}><span className="hint-line" /><span>Choose a destination to explore.</span></div>
-      {unavailable && <div className="fallback-notice"><OrbitIcon /><p>The universe is still here.<small>The 3D view is unavailable on this device. Choose a destination below.</small></p></div>}
-      {!ready && <div className="scene-loading"><span className="loading-orbit" />Preparing your universe…</div>}
+      <div className={`flight-hint ${solarFlareNotice !== null ? 'is-muted' : ''}`}><span className="hint-line" aria-hidden="true" /><span>Choose a destination to explore.</span></div>
+      {unavailable && <div className="fallback-notice"><OrbitIcon /><p>The universe is still here.<small>The 3D view is unavailable on this device. Open Quick navigation to choose a destination.</small></p></div>}
+      {!ready && !unavailable && <div className="scene-loading" role="status"><span className="loading-orbit" aria-hidden="true" /><span>Preparing your universe…</span></div>}
     </main>}
 
     {target && <div className="flight-overlay" role="status"><div className="flight-heading"><span className="status-dot" />{progress < 0.25 ? 'LIFTING OFF' : progress < 0.65 ? 'EN ROUTE' : progress < 0.78 ? 'APPROACHING' : 'LANDING'}</div><h2>{destinations.find(item => item.id === target)?.planet}<span> / {destinations.find(item => item.id === target)?.label}</span></h2><div className="flight-progress"><span style={{ width: `${progress * 100}%` }} /></div><div className="flight-controls"><button onClick={returnToSystem}>Cancel flight</button><button onClick={skipFlight}>Skip animation <Arrow /></button></div></div>}
@@ -262,13 +285,9 @@ export default function App() {
 
     {solarFlareNotice !== null && !page && !target && !returning && !unavailable && <div key={solarFlareNotice} className="solar-flare-notice" role="status"><span aria-hidden="true">✦</span><p>Too hot to land.<small>Enjoy the light show.</small></p></div>}
 
-    {page && <div className="page-shell" inert={returning} aria-hidden={returning}><SectionPage id={page} onReturn={returnToSystem} onNavigate={navigate} /></div>}
+    {page && <div className="page-shell" inert={returning} aria-hidden={returning}><SectionPage id={page} onReturn={returnToSystem} onNavigate={navigate} planetFocus={!unavailable ? <PlanetFocus key={page} id={page} ready={ready && !returning} paused={paused} reducedMotion={motionDisabled} onViewport={bindFocusViewport} onBegin={beginPlanetRotation} onMove={movePlanetRotation} onEnd={endPlanetRotation} onNudge={nudgePlanetRotation} onTogglePause={togglePause} /> : undefined} /></div>}
 
-    {!page && <div ref={bottomPanelRef} className={`bottom-panel ${target || returning ? 'in-flight' : ''}`} inert={!!target || returning} aria-hidden={!!target || returning}>
-      <div className="destination-heading"><span className="eyebrow">CHOOSE YOUR DESTINATION</span></div>
-      <nav className="destination-nav" aria-label="Destinations">{destinations.map(item => <a key={item.id} className={hovered === item.id ? 'selected' : ''} href={`#/${item.id}`} onClick={event => { event.preventDefault(); if (!target && !returning) navigate(item.id) }} onMouseEnter={() => setHovered(item.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(item.id)} onBlur={() => setHovered(null)} aria-disabled={!!target || returning} tabIndex={target || returning ? -1 : 0} style={{ '--planet-color': item.color } as React.CSSProperties}><span className="destination-number">{item.number}</span><span className={`mini-planet mini-${item.id}`} aria-hidden="true" /><span className="destination-text"><strong>{item.label}</strong><small>{item.planet}</small></span><span className="destination-arrow" aria-hidden="true">↗</span></a>)}</nav>
-      <footer className="system-footer"><span>DESIGNED FOR A LITTLE EXPLORATION.</span><div className="motion-controls"><button onClick={() => setPaused(!paused)} aria-pressed={paused}><PauseIcon paused={paused} />{paused ? 'Resume ambient motion' : 'Pause ambient motion'}</button><span aria-hidden="true">/</span><button onClick={() => setMotionOverride(!motionOverride)} aria-pressed={motionDisabled} disabled={reducedMotion}>{motionDisabled ? 'Reduced motion on' : 'Reduce motion'}</button></div><span className="footer-year">© 2026 AP<a className="texture-credits" href="./texture-credits.html" target="_blank" rel="noreferrer">Texture credits ↗</a></span></footer>
-    </div>}
+    {!page && <footer ref={footerRef} className={`system-footer ${target || returning ? 'in-flight' : ''}`} inert={!!target || returning} aria-hidden={!!target || returning}><a className="nebula-credit" href="./texture-credits.html#nebula" target="_blank" rel="noreferrer"><span className="nebula-credit-label">NGC 3324 · HUBBLE</span>NASA, ESA, and The Hubble Heritage Team (STScI/AURA)</a><div className="motion-controls"><button onClick={() => setPaused(!paused)} aria-pressed={paused}><PauseIcon paused={paused} />{paused ? 'Resume ambient motion' : 'Pause ambient motion'}</button><span aria-hidden="true">/</span><button onClick={() => setMotionOverride(!motionOverride)} aria-pressed={motionDisabled} disabled={reducedMotion}>{motionDisabled ? 'Reduced motion on' : 'Reduce motion'}</button></div><span className="footer-year">© 2026 AP<a className="texture-credits" href="./texture-credits.html" target="_blank" rel="noreferrer">Texture credits ↗</a></span></footer>}
     <div className="sr-only" aria-live="polite">{returning ? 'Returning to the solar system' : page ? `${page} page` : target ? `Travelling to ${target}` : 'Solar system navigation'}</div>
   </div>
 }

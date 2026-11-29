@@ -10,7 +10,7 @@ Add-Type -AssemblyName System.Drawing
 
 $surfaceNames = @('sun', 'earth_daymap', 'earth_clouds', 'mars', 'jupiter', 'saturn')
 if ($Download) {
-    $files = @($surfaceNames | ForEach-Object { '8k_' + $_ + '.jpg' }) + @('2k_earth_nightmap.jpg', '2k_neptune.jpg', '2k_saturn_ring_alpha.png')
+    $files = @($surfaceNames | ForEach-Object { '8k_' + $_ + '.jpg' }) + @('2k_earth_nightmap.jpg', '2k_neptune.jpg', '2k_moon.jpg', '2k_saturn_ring_alpha.png')
     foreach ($file in $files) {
         $target = Join-Path $sourceRoot $file
         if (!(Test-Path -LiteralPath $target)) {
@@ -80,7 +80,7 @@ public static class PlanetMaterialMasks {
 '@
 [PlanetMaterialMasks]::Build((Join-Path $outputRoot '2k_earth_daymap.jpg'), (Join-Path $outputRoot '2k_earth_roughness.jpg'), $true)
 [PlanetMaterialMasks]::Build((Join-Path $outputRoot '2k_mars.jpg'), (Join-Path $outputRoot '2k_mars_relief.jpg'), $false)
-foreach ($file in @('2k_earth_nightmap.jpg', '2k_neptune.jpg', '2k_saturn_ring_alpha.png')) {
+foreach ($file in @('2k_earth_nightmap.jpg', '2k_neptune.jpg', '2k_moon.jpg', '2k_saturn_ring_alpha.png')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot $file) -Destination (Join-Path $outputRoot $file) -Force
 }
 Write-Output 'Prepared local planet textures.'

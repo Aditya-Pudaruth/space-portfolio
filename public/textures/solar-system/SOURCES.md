@@ -23,6 +23,7 @@ reconstructed areas, as explained on the collection page.
 | 8k_saturn.jpg | 4096 × 2048 | 4k_saturn.jpg, 2k_saturn.jpg |
 | 2k_saturn_ring_alpha.png | 2048 × 125 | 2k_saturn_ring_alpha.png |
 | 2k_neptune.jpg | 2048 × 1024 | 2k_neptune.jpg |
+| 2k_moon.jpg | 2048 × 1024 | 2k_moon.jpg |
 
 Each original download URL is
 `https://www.solarsystemscope.com/textures/download/<source filename>`.
@@ -33,7 +34,15 @@ Changes: high resolution originals are resized with bicubic filtering and
 recompressed as JPEG. The Earth roughness mask is inferred from the day map's
 blue ocean colors. The Mars relief mask is a low contrast grayscale adaptation
 of its surface colors. These supporting masks are artistic approximations, not
-measured elevation data. Night, Neptune, and ring maps are unmodified.
+measured elevation data. Night, Neptune, Moon, and ring maps are unmodified.
+
+The Moon map was downloaded on 22 November 2026 from
+`https://www.solarsystemscope.com/textures/download/2k_moon.jpg` under the same
+CC BY 4.0 license. All other moon surfaces, asteroid shapes, spacecraft, and
+particle materials are original procedural interpretations generated in code,
+not NASA/USGS texture maps. Scientific references and presentation compromises
+are listed in `public/texture-credits.html#orbital-systems` and in
+`src/scene/OrbitalMechanics.ts`.
 
 To reproduce the bundled assets on Windows, run from the project directory:
 
