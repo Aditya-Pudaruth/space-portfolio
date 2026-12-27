@@ -17,6 +17,24 @@ Open the local URL printed in the terminal. To create a production build, run `n
 
 `npm test` checks planet rotation, Keplerian moon motion, tidal locking, orbital direction and clearance, spacecraft attitudes, debris generation, shader hooks, focused planet framing, and orbit-guide visibility.
 
+## Deploy to Cloudflare Pages
+
+Connect the `Aditya-Pudaruth/space-portfolio` GitHub repository through Cloudflare's **Workers & Pages > Create application > Pages > Connect to Git** flow. Use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | `None` |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | Repository root (leave blank) |
+
+The `.node-version` file selects Node.js 22 for Cloudflare's build environment. A suggested project name is `aditya-pudaruth`, subject to availability; Cloudflare shows the assigned `pages.dev` address after deployment. Pushes to `main` trigger production deployments at the same address. Hash-based section navigation requires no rewrite rules.
+
+To check the release locally, run `npm test` and `npm run build`. Only the generated `dist` directory is published; do not upload the repository root or `node_modules`. Do not commit `dist` to GitHub: Pages builds it from source.
+
+See the [Cloudflare Pages Git integration guide](https://developers.cloudflare.com/pages/get-started/git-integration/) for account connection and deployment steps.
+
 ## Navigation
 
 | Body | Section | Route |
@@ -77,6 +95,8 @@ The writing is aimed at employers looking for full stack development experience,
 
 Interview answers provide factual background for the copy. Public descriptions summarize responsibilities, technical scope, and outcomes in a professional first-person voice; they do not reproduce conversational answers or internal assignment discussions. The editorial pass on 29 November 2026 revised all five sections, standardized project contribution labels, corrected sentence fragments, and reduced repetition in skill descriptions while preserving the confirmed skills and project dates.
 
+About gives a brief introduction to the developer’s current work, the purpose of the earlier Dayforce projects, and the research background. Detailed project dates live in Experience and Projects; the biography preserves their sequence without repeating the timeline. Education appears in its dedicated row. The primary About action leads to Experience, with Projects as a secondary action.
+
 Experience presents each role’s scope, responsibilities, technologies, and relevant results. Dayforce contains separate dated assignments for the disbursement platform and component library, with implementation details, pipeline authorship, and impact distinguished from the overall employment period. The Yeep entry covers full stack development and the independently owned Zendesk integration, with its ongoing status explicit. Earlier research roles include the documented issue-resolution outcome and embedded hardware constraints. All experience details are visible without expanding controls.
 
 The VR Research heading describes the work; replace it with an official lab or employer name only when confirmed.
@@ -101,7 +121,7 @@ Earth has a separately rotating cloud layer, a blue atmospheric rim, ocean rough
 
 Maps are bundled locally, with no external texture requests at runtime. A small, gently rotating orbit and “Preparing your universe…” message sit over the nebula until every planet map has loaded and decoded. The canvas and planet labels stay hidden during loading; a complete textured frame is rendered before the scene fades in. The header and Quick navigation remain available, and selecting a section during loading opens its content immediately. Failed maps settle with fallback colors so they cannot strand the loader, and disposing a scene settles pending work without allowing late image decodes to update it. Reduced motion keeps the loading orbit still and removes the reveal transition. Each scene owns its textures and pending load handlers, including React Strict Mode cleanup. The spaceship and launchpad are generated in code.
 
-Manrope supplies the interface and reading text, with Space Grotesk for selected headings and metadata and Georgia for the italic display accents. Both webfonts are bundled locally with SIL Open Font License notices and system fallbacks. Manrope is preloaded, and the site makes no external font requests at runtime. Reading text and controls are slightly larger, secondary text uses brighter shared colors, and planet labels have a soft dark text shadow for contrast against the nebula. The website has no backend, analytics, form submission, or deployment configured.
+Manrope supplies the interface and reading text, with Space Grotesk for selected headings and metadata and Georgia for the italic display accents. Both webfonts are bundled locally with SIL Open Font License notices and system fallbacks. Manrope is preloaded, and the site makes no external font requests at runtime. Reading text and controls are slightly larger, secondary text uses brighter shared colors, and planet labels have a soft dark text shadow for contrast against the nebula. The website has no backend, analytics, or form submission. Cloudflare Pages deployment settings are documented above.
 
 ## Validation
 

@@ -39,11 +39,11 @@ export const celestialBodies: CelestialBody[] = [sun, ...destinations]
 export const profile = {
   name: 'Aditya Pudaruth',
   role: 'Senior Software Developer',
-  introduction: 'I’m a full stack developer with a focus on React and NestJS.',
+  introduction: 'I’m a full stack developer focused on React and NestJS.',
   biography: [
-    'At Yeep Locker, I develop web interfaces, backend services, and APIs for a locker management platform. I also own the design and implementation of the Zendesk integration with Yeep Latch.',
-    'At Dayforce, I developed a configurable bank disbursement platform in 2024–2025. I later contributed to an internal React component library in 2025–2026, working on reusable components, accessibility, and developer documentation.',
-    'I studied computer science with a minor in mathematics at Rhodes College. My earlier work includes VR environments for cognitive research and C flight software for a CubeSat project in collaboration with NASA.',
+    'I build the interfaces people use and the services behind them. At Yeep Locker, I’m developing a locker management platform and its Zendesk integration.',
+    'At Dayforce, I built a configurable bank disbursement platform that reduced the need for custom development for each bank. I later contributed to a shared React component library, focusing on reusable components, accessibility, and documentation.',
+    'My background also includes VR software for cognitive research and embedded C flight software for a CubeSat project in collaboration with NASA.',
   ],
   current: {
     company: 'Yeep Locker',
@@ -59,7 +59,7 @@ export const profile = {
   },
   highlights: [
     { value: '20+', label: 'clients supported', context: 'Dayforce bank disbursement platform' },
-    { value: '1–2 days', label: 'per bank template setup', context: 'Reduced from months of custom development' },
+    { value: '1–2 days', label: 'to configure a bank template', context: 'Reduced from months of custom development' },
     { value: '25+', label: 'UI component types', context: 'Shared library with 10+ variations per type' },
   ],
   contact: {

@@ -33,7 +33,7 @@ export default function SectionPage({ id, onReturn, onNavigate, planetFocus }: P
         </div>)}</div>
         <div className="detail-row"><span>RIGHT NOW</span><div>{profile.role} · {profile.current.company}<small>{profile.current.arrangement}</small><small>{profile.current.focus}</small></div></div>
         <div className="detail-row"><span>EDUCATION</span><div>{profile.education.degree}<small>{profile.education.minor}</small><small>{profile.education.institution} · {profile.education.period}</small><small className="education-honors">{profile.education.honors}</small></div></div>
-        <div className="section-actions"><button className="primary-button" onClick={() => onNavigate('projects')}>See my projects</button><button className="text-button" onClick={() => onNavigate('experience')}>View my experience</button></div>
+        <div className="section-actions"><button className="primary-button" onClick={() => onNavigate('experience')}>Explore my experience</button><button className="text-button" onClick={() => onNavigate('projects')}>View my projects</button></div>
       </>}
       {id === 'experience' && <>
         <p className="section-lead">Full stack development and project ownership.</p>
